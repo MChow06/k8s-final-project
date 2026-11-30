@@ -17,8 +17,9 @@ pipeline {
 
         // Nexus Docker (hosted) repository connector. This must match the HTTP port
         // configured for the Docker hosted repository in Nexus (Repository Settings >
-        // HTTP), not the 8081 port used for the Maven repositories above.
-        NEXUS_DOCKER_REGISTRY = 'nexus:8083'
+        // HTTP), not the 8081 port used for the Maven repositories above. Also matches
+        // the container/service port 8082 exposed by k8s_deployment_scripts/nexus-*.yaml.
+        NEXUS_DOCKER_REGISTRY = 'nexus:8082'
         IMAGE_NAME            = 'spring-boot-complete'
 
         // Name/namespace of the Kubernetes Deployment that runs the webapp Pod; must

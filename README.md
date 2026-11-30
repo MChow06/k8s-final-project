@@ -61,9 +61,9 @@ reachable from the environment where the application runs:
 ./mvnw clean package
 
 export SPRING_PROFILES_ACTIVE=kubernetes
-export SPRING_DATASOURCE_URL='jdbc:mysql://mysql-service:3306/spring_boot_db?useSSL=false&allowPublicKeyRetrieval=true&serverTimezone=UTC'
-export SPRING_DATASOURCE_USERNAME='springapp'
-export SPRING_DATASOURCE_PASSWORD='replace-me'
+export SPRING_DATASOURCE_URL='jdbc:mysql://mysql-service:3306/myappdb?useSSL=false&allowPublicKeyRetrieval=true&serverTimezone=UTC'
+export SPRING_DATASOURCE_USERNAME='myappuser'
+export SPRING_DATASOURCE_PASSWORD='replace-with-mysql-secret-MYSQL_PASSWORD-value'
 
 java -jar target/spring-boot-complete-0.0.1-SNAPSHOT.jar
 ```
@@ -82,12 +82,12 @@ credentials from a Secret, as shown below.
 
 ## Run locally against MySQL
 
-Create the `spring_boot_db` database and an application user, then override the
+Create the `myappdb` database and an application user, then override the
 standard Spring datasource variables:
 
 ```bash
-export SPRING_DATASOURCE_URL='jdbc:mysql://127.0.0.1:3306/spring_boot_db?useSSL=false&allowPublicKeyRetrieval=true&serverTimezone=UTC'
-export SPRING_DATASOURCE_USERNAME='springapp'
+export SPRING_DATASOURCE_URL='jdbc:mysql://127.0.0.1:3306/myappdb?useSSL=false&allowPublicKeyRetrieval=true&serverTimezone=UTC'
+export SPRING_DATASOURCE_USERNAME='myappuser'
 export SPRING_DATASOURCE_PASSWORD='replace-me'
 ./mvnw spring-boot:run
 ```
@@ -106,25 +106,14 @@ the MySQL Service name. If the application and MySQL are in the same namespace,
 The `kubernetes` profile defaults to this URL:
 
 ```text
-jdbc:mysql://mysql-service:3306/spring_boot_db?useSSL=false&allowPublicKeyRetrieval=true&serverTimezone=UTC
+jdbc:mysql://mysql-service:3306/myappdb?useSSL=false&allowPublicKeyRetrieval=true&serverTimezone=UTC
 ```
 
-Create the credentials as a Secret. Replace the example values before applying
-it:
-
-```yaml
-apiVersion: v1
-kind: Secret
-metadata:
-  name: mysql-app-credentials
-type: Opaque
-stringData:
-  username: springapp
-  password: replace-me
-```
-
-Add these environment variables and health probes to the Spring Boot
-Deployment:
+`k8s_deployment_scripts/mysql-configmap.yaml` and `mysql-secret.yaml` already
+provision the database name (`MYSQL_DATABASE`), the application user
+(`MYSQL_USER`), and its password (`MYSQL_PASSWORD`). Apply those files, then
+have the webapp Deployment read the same ConfigMap/Secret instead of inventing
+new credentials:
 
 ```yaml
 spec:
@@ -132,25 +121,30 @@ spec:
     spec:
       containers:
         - name: webapp
-          image: nexus:5000/spring-boot-complete:latest
+          image: nexus:8082/spring-boot-complete:latest
           ports:
             - name: http
               containerPort: 8080
           env:
+            - name: MYSQL_DATABASE
+              valueFrom:
+                configMapKeyRef:
+                  name: mysql-config
+                  key: MYSQL_DATABASE
             - name: SPRING_PROFILES_ACTIVE
               value: kubernetes
             - name: SPRING_DATASOURCE_URL
-              value: jdbc:mysql://mysql-service:3306/spring_boot_db?useSSL=false&allowPublicKeyRetrieval=true&serverTimezone=UTC
+              value: 'jdbc:mysql://mysql-service:3306/$(MYSQL_DATABASE)?useSSL=false&allowPublicKeyRetrieval=true&serverTimezone=UTC'
             - name: SPRING_DATASOURCE_USERNAME
               valueFrom:
-                secretKeyRef:
-                  name: mysql-app-credentials
-                  key: username
+                configMapKeyRef:
+                  name: mysql-config
+                  key: MYSQL_USER
             - name: SPRING_DATASOURCE_PASSWORD
               valueFrom:
                 secretKeyRef:
-                  name: mysql-app-credentials
-                  key: password
+                  name: mysql-secret
+                  key: MYSQL_PASSWORD
           readinessProbe:
             httpGet:
               path: /actuator/health/readiness
@@ -169,10 +163,14 @@ If MySQL is a sidecar in the same Pod rather than a separate Deployment, use
 `127.0.0.1` in `SPRING_DATASOURCE_URL`. A dedicated MySQL workload and Service
 is normally easier to scale and maintain.
 
-Apply and verify the workloads:
+Apply and verify the workloads (the ConfigMap and PVC must exist before the
+MySQL Deployment, which reads `mysql-config`/`mysql-secret` via `envFrom` and
+mounts `mysql-pvc`):
 
 ```bash
+kubectl apply -f mysql-configmap.yaml
 kubectl apply -f mysql-secret.yaml
+kubectl apply -f mysql-pvc.yaml
 kubectl apply -f mysql-deployment.yaml
 kubectl apply -f mysql-service.yaml
 kubectl apply -f webapp-deployment.yaml
