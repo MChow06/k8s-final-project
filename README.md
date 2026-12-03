@@ -1,20 +1,76 @@
 # Kubernetes Final Project — CI/CD & Spring Boot Deployment
 
 ## Project Overview
-This project deploys a complete CI/CD pipeline and Spring Boot + MySQL web application on a local Kubernetes (Minikube) cluster.
+This project deploys a Spring Boot + MySQL web application and a Jenkins + Sonatype Nexus CI/CD pipeline on a local Kubernetes (Minikube) cluster.
 
-## Repository Contents
-- `jenkins-deployment.yaml` — Jenkins CI server deployment
-- `nexus-deployment.yaml` — Sonatype Nexus Repository Manager deployment
-- `mysql-deployment.yaml` — MySQL 8.0 database deployment
-- `mysql-configmap.yaml` — MySQL database name and user credentials ConfigMap
-- `pv.yaml` & `pvc.yaml` — 1Gi PersistentVolume and PersistentVolumeClaim for MySQL storage
-- `webapp-deployment.yaml` — Spring Boot web application deployment connected to MySQL
-- `service.yaml` — Kubernetes Services exposing MySQL, Webapp, Jenkins, and Nexus
-- `Jenkinsfile` — Automated pipeline to checkout code, build the Maven JAR, and upload it to Nexus
-- `deploy.sh` — Automated cluster startup, deployment, and verification script
+- **GitHub Repository:** https://github.com
+- **Container Images Used:**
+  - Jenkins: `jenkins/jenkins:lts`
+  - Nexus: `sonatype/nexus3:latest`
+  - MySQL: `mysql:8.0`
+  - Spring Boot Webapp: `spring-boot-webapp:latest` (built inside Minikube Docker daemon from `Dockerfile.webapp`)
 
-## How to Run
+## Setup & Deployment Commands
+
+### 1. Start Minikube Cluster
+```bash
+minikube start --driver=docker --memory=3500mb
+```
+
+### 2. Apply & Verify Storage and ConfigMap
+- **PersistentVolume (`pv.yaml`):**
+  ```bash
+  kubectl apply -f pv.yaml
+  kubectl get pv
+  ```
+- **PersistentVolumeClaim (`pvc.yaml`):**
+  ```bash
+  kubectl apply -f pvc.yaml
+  kubectl get pvc
+  ```
+- **MySQL ConfigMap (`mysql-configmap.yaml`):**
+  ```bash
+  kubectl apply -f mysql-configmap.yaml
+  kubectl get configmap mysql-config
+  ```
+
+### 3. Apply & Verify Application & CI/CD Deployments
+- **MySQL Database (`mysql-deployment.yaml`):**
+  ```bash
+  kubectl apply -f mysql-deployment.yaml
+  kubectl get deployments mysql
+  kubectl get pods -l app=mysql
+  ```
+- **Jenkins CI Server (`jenkins-deployment.yaml`):**
+  ```bash
+  kubectl apply -f jenkins-deployment.yaml
+  kubectl get deployments jenkins
+  kubectl port-forward deployment/jenkins 8080:8080
+  # URL: http://localhost:8080
+  ```
+- **Sonatype Nexus (`nexus-deployment.yaml`):**
+  ```bash
+  kubectl apply -f nexus-deployment.yaml
+  kubectl get deployments nexus
+  kubectl port-forward deployment/nexus 8081:8081
+  # URL: http://localhost:8081
+  ```
+- **Spring Boot Webapp (`webapp-deployment.yaml`):**
+  ```bash
+  kubectl apply -f webapp-deployment.yaml
+  kubectl get deployments webapp
+  kubectl get pods -l app=webapp
+  ```
+
+### 4. Apply & Verify Services (`service.yaml`)
+```bash
+kubectl apply -f service.yaml
+kubectl get services
+kubectl port-forward service/webapp-service 8082:8080
+# Test endpoints: http://localhost:8082/ and http://localhost:8082/messages
+```
+
+### 5. Automated Full Deployment (`deploy.sh`)
 ```bash
 chmod +x deploy.sh
 ./deploy.sh
