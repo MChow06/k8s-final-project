@@ -4,7 +4,7 @@ node {
     }
     stage('Build JAR') {
         sh 'chmod +x mvnw'
-        sh './mvnw clean package -DskipTests'
+        sh './mvnw -o clean package -DskipTests'
         sh 'ls -lh target/*.jar'
     }
     stage('Push JAR to Nexus') {
