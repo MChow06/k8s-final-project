@@ -1,6 +1,6 @@
 node {
     stage('Checkout Code') {
-        git branch: 'main', url: 'https://github.com'
+        git branch: 'main', url: 'https://github.com/MChow06/k8s-final-project.git'
     }
     stage('Build JAR') {
         sh 'chmod +x mvnw'
